@@ -1,11 +1,12 @@
 from PyQt5.QtWidgets import QDialog, QTableWidget, QPushButton, QTextEdit, QFileDialog, QLineEdit
-from PyQt5.QtCore import pyqtSignal, QTimer, QSocketNotifier, QThread
+from PyQt5.QtCore import pyqtSignal, QSocketNotifier
 from PyQt5 import QtWidgets, QtCore, Qt
 
 from src.modules import functions
 
 from src.variables import *
 
+from pathlib import Path
 import subprocess
 import threading
 import requests
@@ -24,18 +25,16 @@ import re
 PROGRAM = \
 """# MADE ON GAME ENGINE %ENGINE_VERSION%
 
-import screeninfo
-import tkinter
-import engine
 import socket
 import json
 import sys
 import os
 
-monitor = screeninfo.get_monitors()[0]
+if __name__ == "__main__":
+    entry_point = sys.executable if getattr(sys, "frozen", False) else __file__
+    os.chdir(os.path.dirname(os.path.abspath(entry_point)))
 
-width = monitor.width
-height = monitor.height
+import engine
 
 SOCKET_ID = %SOCKET_ID%
 SOCKET_GLOBAL_ID = %SOCKET_GLOBAL_ID%
@@ -77,8 +76,6 @@ class Tps:
 
 class Game(engine.Application):
     def __init__(self, visiable: bool = True):
-        global width, height
-
         engine.Application.__init__(self, initOnCreated=False, visiable=visiable)
 
         self.objects.collisions = engine.Collision("collision.cfg")
@@ -88,7 +85,7 @@ class Game(engine.Application):
         self.setSize(SETTINGS["width"], SETTINGS["height"])
 
         if SETTINGS["full_screen_mode"]:
-            self.setDisplaySize(width, height)
+            self.setDisplaySize(*pygame.display.get_desktop_sizes()[0])
 
         self.setName(SETTINGS["name"])
         self.setIcon(SETTINGS["icon"])
@@ -229,8 +226,6 @@ class Game(engine.Application):
             self.programs[key].event("mouseRightClick")
 
     def loadScene(self, scene, start: bool = False):
-        global width, height
-    
         self.objects = engine.ObjectGroup(self)
         self.objects.init()
         
@@ -490,46 +485,15 @@ class Logger(QDialog):
 
 
 class Compile:
+    executable_name = "game.exe" if SYSTEM == "Windows" else "game"
+
     @staticmethod
-    def run(project) -> None:
-        project.compiling = False
-
-        with open(f"{PATH_TO_PROJECTS}/{project.selectProject}/project/project.cfg", "r", encoding="utf-8") as file:
-            projectSettings = load(file)
-
+    def run(project) -> subprocess.Popen | None:
         if Compile.compile(project, executable=False):
-            logging.error("compile error")
-
             return
 
-        with open(f"{PATH_TO_PROJECTS}/{project.selectProject}/src/game.py", "r", encoding="utf-8") as file:
-            text = file.read()
-
-        if SYSTEM == "Windows":
-            pathProject = f"{PATH_TO_PROJECTS}/{project.selectProject}/src"
-
-            pathPython = os.path.abspath(os.path.abspath(sys.argv[0]))
-            pathPython = pathPython[:pathPython.rfind('\\')]
-            pathPython = f"{pathPython}/python/python.exe"
-
-            command = f"cd {pathProject} & \"{pathPython}\" \"game.py\""
-
-            logging.info(f"command for run project: {command}")
-
-            subprocess.run([pathPython, f"game.py"], cwd=pathProject)
-
-        else:
-            pathProject = f"{PATH_TO_PROJECTS}/{project.selectProject}/src"
-
-            pathPython = os.path.abspath(sys.argv[0])
-            pathPython = os.path.dirname(pathPython)
-            pathPython = f"{pathPython}/python/bin/python3"
-
-            logging.info(f"python path for compile: {pathPython}")
-
-            thr = threading.Thread(target=lambda: os.system(f"cd \"{pathProject}\" && \"{pathPython}\" \"game.py\""))
-            thr.daemon = True
-            thr.start()
+        pathProject = Path(PATH_TO_PROJECTS, project.selectProject, "src")
+        return subprocess.Popen([sys.executable, "game.py"], cwd=pathProject)
 
     @staticmethod
     def publish(project) -> bool:
@@ -574,15 +538,21 @@ class Compile:
 
     @staticmethod
     def compile(project, executable: bool = True) -> bool:
+        project_dir = Path(PATH_TO_PROJECTS, project.selectProject, "project")
+        with (project_dir / "project.cfg").open(encoding="utf-8") as file:
+            projectSettings = load(file)
+
+        start_scene = projectSettings["values"]["start_scene"]["value"]
+        if not start_scene:
+            project.dialog.logSignal.emit(translate("ERROR") + ": " + translate("Project start scene is empty"))
+            return True
+
         engine = f"{PATH_TO_PROJECTS}/{project.selectProject}/src/engine"
 
         if os.path.exists(f"{PATH_TO_PROJECTS}/{project.selectProject}/src"):
             shutil.rmtree(f"{PATH_TO_PROJECTS}/{project.selectProject}/src")
 
         os.mkdir(f"{PATH_TO_PROJECTS}/{project.selectProject}/src")
-
-        with open(f"{PATH_TO_PROJECTS}/{project.selectProject}/project/project.cfg", "r", encoding="utf-8") as file:
-            projectSettings = load(file)
 
         names = {
             "project": f"{PATH_TO_PROJECTS}/{project.selectProject}/src/project.cfg",
@@ -591,19 +561,8 @@ class Compile:
             "files": f"{PATH_TO_PROJECTS}/{project.selectProject}/src/files",
             "code": f"{PATH_TO_PROJECTS}/{project.selectProject}/src/code",
             "music": f"{PATH_TO_PROJECTS}/{project.selectProject}/src/music",
-            "build": f"{PATH_TO_PROJECTS}/{project.selectProject}/src/build",
-            "dist": f"{PATH_TO_PROJECTS}/{project.selectProject}/src/dict",
             "collision": f"{PATH_TO_PROJECTS}/{project.selectProject}/src/collision.cfg",
-            "spec": f"{PATH_TO_PROJECTS}/{project.selectProject}/src/game.spec"
         }
-
-        for name, path in names.items():
-            if os.path.exists(path):
-                if os.path.isfile(path):
-                    os.remove(path)
-
-                else:
-                    shutil.rmtree(path)
 
         shutil.copytree("engine", engine)
 
@@ -615,16 +574,6 @@ class Compile:
 
         shutil.copyfile(f"{PATH_TO_PROJECTS}/{project.selectProject}/project/collision.cfg", names["collision"])
         shutil.copyfile(f"{PATH_TO_PROJECTS}/{project.selectProject}/project/project.cfg", names["project"])
-
-        with open(f"{PATH_TO_PROJECTS}/{project.selectProject}/project/project.cfg", "r", encoding="utf-8") as file:
-            projectSettingsCfg = load(file)
-
-        if f"{PATH_TO_PROJECTS}/{project.selectProject}/project/" + projectSettingsCfg["values"]["start_scene"]["value"] == "":
-            MessageBox.error("Project start scene is empty")
-
-            project.compiling = False
-
-            return 1
 
         output = f"{PATH_TO_PROJECTS}/{project.selectProject}/src/game.py"
 
@@ -647,7 +596,8 @@ class Compile:
         objects_variables = {}
 
         for scene in functions.project.getAllProjectScenes(project, False):
-            scenePath = f"{PATH_TO_PROJECTS}/{project.selectProject}/project/cache/{'-'.join(scene.split('/')[3:][scene.split('/')[3:].index('scenes'):])}-setting.json"
+            scene_name = "-".join(Path(scene).relative_to(project_dir).parts)
+            scenePath = project_dir / "cache" / f"{scene_name}-setting.json"
 
             objects = {}
 
@@ -760,9 +710,7 @@ class Compile:
                 translate("LOG") + ": " + translate("can not run project")
             )
 
-            project.compiling = False
-
-            return 1
+            return True
 
         # MAKE PROJECT
 
@@ -812,50 +760,21 @@ class Compile:
             except AttributeError:
                 pass
 
-            pathProject = f"{PATH_TO_PROJECTS}/{project.selectProject}/src"
-
-            if SYSTEM == "Windows":
-                pathPython = os.path.abspath(os.path.abspath(sys.argv[0]))
-                pathPython = pathPython[:pathPython.rfind("\\")]
-
-                pathPythonExecutable = f"{pathPython}/python/python.exe"
-                pathPyInstaller = f"{pathPython}/python/Scripts/pyinstaller.exe"
-
-            else:
-                pathPython = os.path.abspath(sys.argv[0])
-                pathPython = os.path.dirname(pathPython)
-                pathPython = f"{pathPython}/python/bin/python3"
-
-                pathPythonExecutable = None
-                pathPyInstaller = None
-
-            pathProgram = os.path.abspath(sys.argv[0])
-
-            pathProgram = pathProgram[:(pathProgram.rfind("\\") if SYSTEM == "Windows" else pathProgram.rfind("/"))]
-
-            diskName = pathProgram[:pathProgram.find(":")]
-
-            if SYSTEM == "Windows":
-                command = f"cd \"{pathProject}\" && \"{pathPythonExecutable}\" \"{pathPyInstaller}\" -F -w -y --distpath \"{os.path.join(pathProject, 'dist')}\" --workpath \"{os.path.join(pathProject, 'build')}\" --specpath \"{pathProject}\" \"{pathProject}\\game.py\""
-
-            else:
-                command = f"bash -c 'source {pathProgram}/python/bin/activate && cd \"{pathProgram}\" && cd \"{pathProject}\" && pyinstaller -F -w -y \"game.py\"'"
-
-            logging.info(f"command for compiling: {command}")
-
-            result = subprocess.run(command, shell=True, capture_output=True, check=True, text=True)
-
+            pathProject = project_dir.parent / "src"
+            command = [
+                sys.executable, "-m", "PyInstaller", "--onefile", "--windowed", "--noconfirm",
+                "--distpath", "dist", "--workpath", "build", "--specpath", ".", "game.py",
+            ]
+            logging.info("command for compiling: %s", command)
+            result = subprocess.run(command, cwd=pathProject, capture_output=True, text=True, errors="replace")
             project.dialog.logSignal.emit(result.stdout)
             project.dialog.logSignal.emit(result.stderr)
 
-            if os.path.exists(f"{pathProject}/game.exe"):
-                os.remove(f"{pathProject}/game.exe")
+            if result.returncode:
+                project.dialog.logSignal.emit(f"{translate('ERROR')}: PyInstaller ({result.returncode})")
+                return True
 
-            if SYSTEM == "Windows":
-                shutil.copy2(f"{pathProject}/dist/game.exe", f"{pathProject}/game.exe")
-
-            else:
-                shutil.copy2(f"{pathProject}/dist/game", f"{pathProject}/game")
+            shutil.copy2(pathProject / "dist" / Compile.executable_name, pathProject / Compile.executable_name)
 
             try:
                 project.dialog.logSignal.emit(
@@ -865,30 +784,21 @@ class Compile:
             except AttributeError:
                 pass
 
-        project.compiling = False
-
-        return 0
+        return False
 
     @staticmethod
     def compileAndRun(project) -> None:
-        Compile.compile(project)
+        if Compile.compile(project):
+            return
 
-        with open(f"{PATH_TO_PROJECTS}/{project.selectProject}/project/project.cfg", "r", encoding="utf-8") as file:
-            projectSettings = load(file)
-
-        path = f"{PATH_TO_PROJECTS}/{project.selectProject}/src"
-
-        if SYSTEM == "Windows":
-            os.system(f"cd /d \"{path}\" && start \"\" \"game.exe\"")
-
-        else:
-            os.system(f"cd {path} && ./\"game\"")
-
-        project.compiling = False
+        path = Path(PATH_TO_PROJECTS, project.selectProject, "src")
+        subprocess.Popen([path / Compile.executable_name], cwd=path)
 
     @staticmethod
     def saveProject(project) -> None:
-        Compile.compile(project, executable=False)
+        if Compile.compile(project, executable=False):
+            return
+
 
         with open(f"{PATH_TO_PROJECTS}/{project.selectProject}/project/project.cfg", "r", encoding="utf-8") as file:
             projectSettings = load(file)
@@ -925,24 +835,18 @@ class Compile:
 
     @staticmethod
     def saveExecutableProject(project, folder: str = None) -> None:
-        Compile.compile(project)
+        if not folder or Compile.compile(project):
+            return
 
         with open(f"{PATH_TO_PROJECTS}/{project.selectProject}/project/project.cfg", "r", encoding="utf-8") as file:
-            projectSettings = json.load(file)
+            projectSettings = load(file)
 
         path = f"{PATH_TO_PROJECTS}/{project.selectProject}/src"
 
-        loads = ["functions", "assets", "engine", "files", "code", "music", "cache", f"game.py", f"game.exe", f"game", "collision.cfg"]
+        loads = ["functions", "assets", "engine", "files", "code", "music", "cache", "game.py", Compile.executable_name, "collision.cfg"]
 
         name = projectSettings["values"]["name"]["value"]
         index = None
-
-        if not folder:
-            project.dialog.logSignal.emit(
-                translate("LOG") + ": " + translate("the path to save the project is not selected")
-            )
-
-            return
 
         while os.path.exists(f"{folder}/{name}" if index is None else f"{folder}/{name} ({index})"):
             if index is None:
@@ -954,18 +858,15 @@ class Compile:
 
         os.mkdir(name)
 
-        for load in loads:
-            var = f"{path}/{load}"
+        for item in loads:
+            var = f"{path}/{item}"
 
             if os.path.exists(var):
                 if os.path.isfile(var):
-                    shutil.copyfile(var, f"{name}/{load}")
+                    shutil.copy2(var, f"{name}/{item}")
 
                 else:
-                    shutil.copytree(var, f"{name}/{load}")
-
-        if os.path.exists(f"{name}/game"):
-            os.chmod(f"{name}/game", 0o755)
+                    shutil.copytree(var, f"{name}/{item}")
 
         project.dialog.logSignal.emit(
             translate("LOG") + ": " + translate("project save")
@@ -983,13 +884,29 @@ def logger(project, name) -> None:
     project.dialog.show()
 
 
-def run(project) -> None:
+def start_operation(project, title, operation, *args, background=True) -> None:
+    if project.compiling:
+        return
+
+    def execute():
+        try:
+            operation(project, *args)
+        except Exception as error:
+            logging.exception("Project operation failed")
+            project.dialog.logSignal.emit(f"{translate('ERROR')}: {error}")
+        finally:
+            project.compiling = False
+
+    logger(project, title)
     project.compiling = True
+    if background:
+        threading.Thread(target=execute).start()
+    else:
+        execute()
 
-    logger(project, "Run")
 
-    thr = threading.Thread(target=lambda: Compile.run(project))
-    thr.start()
+def run(project) -> None:
+    start_operation(project, "Run", Compile.run)
 
 
 def publish(project) -> None:
@@ -1007,45 +924,21 @@ def publish(project) -> None:
 
 
 def compile(project) -> None:
-    project.compiling = True
-
-    logger(project, "Compiling")
-
-    thr = threading.Thread(target=lambda: Compile.compile(project))
-    thr.start()
+    start_operation(project, "Compiling", Compile.compile)
 
 
 def compileAndRun(project) -> None:
-    project.compiling = True
-
-    logger(project, "Compiling")
-
-    thr = threading.Thread(target=lambda: Compile.compileAndRun(project))
-    thr.start()
+    start_operation(project, "Compiling", Compile.compileAndRun)
 
 
 def saveProject(project) -> None:
-    project.compiling = True
-
-    logger(project, "Creating")
-
-    try:
-        if QThread.currentThread() == project.thread():
-            Compile.saveProject(project)
-
-        else:
-            QTimer.singleShot(0, lambda: Compile.saveProject(project))
-
-    except Exception:
-        Compile.saveProject(project)
+    start_operation(project, "Creating", Compile.saveProject, background=False)
 
 
 def saveExecutableProject(project) -> None:
-    project.compiling = True
-
-    logger(project, "Compiling")
+    if project.compiling:
+        return
 
     folder = QFileDialog.getExistingDirectory(None, translate("Choose path"), f"{os.getenv('USERPROFILE')}/Desktop") if SYSTEM == "Windows" else QFileDialog.getExistingDirectory(None, translate("Choose path"), "/")
-
-    thr = threading.Thread(target=lambda: Compile.saveExecutableProject(project, folder))
-    thr.start()
+    if folder:
+        start_operation(project, "Compiling", Compile.saveExecutableProject, folder)

@@ -27,7 +27,6 @@ from src.variables import *
 from PIL import Image
 
 import dataclasses
-import pyperclip
 import logging
 import typing
 import orjson
@@ -1060,7 +1059,7 @@ class Scene:
             return
 
         if project.cache["file"][project.selectFile].selectObject is not None:
-            pyperclip.copy(project.cache["file"][project.selectFile].selectObject.variables["code"])
+            QApplication.clipboard().setText(project.cache["file"][project.selectFile].selectObject.variables["code"])
 
     @staticmethod
     def pasteObject(project) -> None:
@@ -1074,7 +1073,7 @@ class Scene:
             link["scene"].position.y + project.cache["file"][project.selectFile].camera.pos.y
         )
 
-        code = pyperclip.paste()
+        code = QApplication.clipboard().text()
 
         if code not in project.cache["allSceneObjects"][project.selectFile]:
             MessageBox.error(translate("Object is not difined (object must was copyed on scene)"))

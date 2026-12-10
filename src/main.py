@@ -115,11 +115,6 @@ class Main(QMainWindow):
         self.setWindowTitle("Game Engine 3")
         self.setWindowIcon(QIcon("src/files/sprites/logo.ico"))
 
-        # INFORMATION
-
-        if SYSTEM == "Linux" and shutil.which("xclip") is None:
-            MessageBox.special(f"Download xclip", "Please download xclip: sudo apt install xclip")
-
         self.timer = QTimer()
         self.timer.timeout.connect(lambda: internet.updateOnlineOnSite(self))
         self.timer.start(60000)

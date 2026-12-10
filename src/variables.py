@@ -45,17 +45,8 @@ def getAppDataDir():
 SAVE_APPDATA_DIR = getAppDataDir()
 PATH_TO_PROJECTS = f"{getAppDataDir()}/Game-Engine-3/projects"
 
-if not os.path.exists(f"{SAVE_APPDATA_DIR}/Game-Engine-3"):
-    os.mkdir(f"{SAVE_APPDATA_DIR}/Game-Engine-3")
-
-if not os.path.exists(f"{SAVE_APPDATA_DIR}/Game-Engine-3/projects"):
-    os.mkdir(f"{SAVE_APPDATA_DIR}/Game-Engine-3/projects")
-
-if not os.path.exists(f"{SAVE_APPDATA_DIR}/Game-Engine-3/using"):
-    os.mkdir(f"{SAVE_APPDATA_DIR}/Game-Engine-3/using")
-
-if not os.path.exists(f"{SAVE_APPDATA_DIR}/Game-Engine-3/logs"):
-    os.mkdir(f"{SAVE_APPDATA_DIR}/Game-Engine-3/logs")
+for directory in ("projects", "using", "logs"):
+    os.makedirs(f"{SAVE_APPDATA_DIR}/Game-Engine-3/{directory}", exist_ok=True)
 
 pygame.init()
 

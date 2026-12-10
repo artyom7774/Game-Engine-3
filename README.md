@@ -30,9 +30,38 @@
 2. Download the program installer
 3. Launch **Game Engine 3.exe**
 
+### Linux (x86-64)
+
+Download `Game-Engine-3-linux.tar.gz` from the release or the **Game-Engine-3-Linux** workflow artifact. Extract the archive and run:
+
+```sh
+tar -xzf Game-Engine-3-linux.tar.gz
+cd Game-Engine-3
+./run.sh
+```
+
+The archive includes Python and the Linux Cython extensions. The editor needs a graphical desktop. On a minimal Debian 12 or Ubuntu 22.04 installation, install the Qt and SDL libraries if they are missing:
+
+```sh
+sudo apt install libgl1 libegl1 libdbus-1-3 libfontconfig1 fonts-dejavu-core libxkbcommon-x11-0 libxcb-cursor0 \
+    libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+    libxcb-xinerama0 libxcb-xinput0 libxcb-shape0 libasound2
+```
+
+Install `binutils` to export executables on Linux. The editor exports a native `game` executable and supporting files. Keep the exported folder together when moving it or sharing it with users on a compatible Linux system.
+
+To build from source, use Python 3.11 and install `build-essential`, `python3-dev` and `python3-venv` for your Python installation:
+
+```sh
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python setup.py build_ext --inplace
+./run.sh
+```
+
 ## System Requirements
 
-- **Windows 10-11**
+- **Windows 10–11 or Linux**
 - **4GB RAM**
 - **Intel Core i3-12100 / AMD Ryzen 5 4500**
 - **GTX 1650 / AMD Radeon RX 6500 XT**
