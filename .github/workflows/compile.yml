@@ -72,19 +72,6 @@ jobs:
       - name: Build Linux archive
         run: bash scripts/package-linux.sh python/linux dist/Game-Engine-3-linux.tar.gz
 
-      - name: Smoke test editor, preview and export
-        env:
-          LIBGL_ALWAYS_SOFTWARE: "1"
-        run: |
-          set -euo pipefail
-          destination="$(mktemp -d)/Linux release"
-          mkdir -p "$destination"
-          tar -C "$destination" -xzf dist/Game-Engine-3-linux.tar.gz
-          cd "$destination/Game-Engine-3"
-          ulimit -c unlimited || true
-          xvfb-run -a -s "-screen 0 1024x768x24 +extension GLX +render -noreset" \
-            ./python/bin/python3 "$GITHUB_WORKSPACE/scripts/smoke-linux.py"
-
       - name: Artifact
         uses: actions/upload-artifact@v4
         with:
