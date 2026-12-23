@@ -8,6 +8,7 @@ import subprocess
 import threading
 import logging
 import os
+import sys
 
 from libs import qdarktheme
 
@@ -27,7 +28,7 @@ class SettingsFunctions:
                 subprocess.run(["Game Engine 3.exe"])
 
         elif SYSTEM == "Linux":
-            subprocess.run(["./Game Engine 3"])
+            subprocess.run([sys.executable, "Game Engine 3.py", *sys.argv[1:]])
 
         else:
             logging.error(f"system ({SYSTEM}) not supported running projects")

@@ -22,7 +22,6 @@ from engine.vector.int import Vec2i, Vec4i
 from src.variables import *
 
 import dataclasses
-import pyperclip
 import logging
 import typing
 import random
@@ -1956,7 +1955,7 @@ class Code:
 
         for id, node in project.objects["main"]["function"]["objects"].items():
             if node["x"] * CODE_GRID_CELL_SIZE < x + project.cache["file"][project.selectFile].x < (node["x"] + node["width"]) * CODE_GRID_CELL_SIZE and node["y"] * CODE_GRID_CELL_SIZE < y + project.cache["file"][project.selectFile].y < (node["y"] + node["height"]) * CODE_GRID_CELL_SIZE:
-                pyperclip.copy(dumps(node))
+                QApplication.clipboard().setText(dumps(node))
 
                 break
 
@@ -1965,7 +1964,7 @@ class Code:
     @staticmethod
     def pasteNode(project, position) -> None:
         try:
-            node = loads(pyperclip.paste())
+            node = loads(QApplication.clipboard().text())
 
         except BaseException:
             MessageBox.error(translate("This text is not node"))

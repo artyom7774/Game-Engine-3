@@ -1,4 +1,7 @@
 from PyQt5.Qt import QIcon
+from PyQt5.QtCore import QMimeData, QUrl
+from PyQt5.QtGui import QDesktopServices
+from PyQt5.QtWidgets import QApplication
 
 from src.modules.dialogs import CreateDir, CreateScene, CreateFunction, CreateFile, RenameObject, CreateObject, CreateText, CreateButton
 
@@ -6,16 +9,7 @@ from src.modules.functions.project import projectTreeGetPath, projectTreeGetFile
 
 from src.variables import *
 
-try:
-    import win32clipboard
-
-except BaseException:
-    win32clipboard = None
-
-import subprocess
-import logging
 import shutil
-import typing
 import os
 import re
 
@@ -112,45 +106,14 @@ def remove(project) -> None:
 def copy(project) -> None:
     path = projectTreeGetFilePath(projectTreeGetPath(project.objects["tree_project"].selectedItems()[0]))
 
-    if SYSTEM == "Windows":
-        subprocess.run(["powershell", "-command", f"Set-Clipboard -Path '{os.path.normpath(os.path.join(os.getcwd(), path))}'"], check=True, capture_output=True)
-
-    elif SYSTEM == "Linux":
-        try:
-            subprocess.run(["xclip", "-selection", "clipboard"], input=os.path.join(os.getcwd(), path).encode(), check=True)
-
-        except Exception as e:
-            logging.error(f"can't set clipboard: {e}")
-
-    else:
-        logging.error("system (Unknown) not supported this operation")
+    local_path = os.path.abspath(path)
+    data = QMimeData()
+    data.setUrls([QUrl.fromLocalFile(local_path)])
+    data.setText(local_path)
+    QApplication.clipboard().setMimeData(data)
 
 
 def paste(project) -> None:
-    def WindowsGetPath() -> typing.Any:
-        try:
-            win32clipboard.OpenClipboard()
-
-            if win32clipboard.IsClipboardFormatAvailable(win32clipboard.CF_HDROP):
-                return win32clipboard.GetClipboardData(win32clipboard.CF_HDROP)[0]
-
-            else:
-                return None
-
-        finally:
-            win32clipboard.CloseClipboard()
-
-    def LinuxGetPath() -> typing.Any:
-        try:
-            result = subprocess.check_output(["xclip", "-o", "-selection", "clipboard"]).decode("utf-8").strip()
-
-            return result if os.path.exists(result) else None
-
-        except Exception as e:
-            logging.error(f"can't get clipboard data: {e}")
-
-            return None
-
     def createCopyFile(path) -> str:
         base, ext = os.path.splitext(path)
         index = 1
@@ -163,18 +126,12 @@ def paste(project) -> None:
 
             index += 1
 
-    if SYSTEM == "Windows":
-        src = WindowsGetPath()
+    data = QApplication.clipboard().mimeData()
+    src = None
+    if data is not None:
+        src = next((url.toLocalFile() for url in data.urls() if url.isLocalFile()), data.text().strip())
 
-    elif SYSTEM == "Linux":
-        src = LinuxGetPath()
-
-    else:
-        logging.error("system (Unknown) not supported this operation")
-
-        return
-
-    if src is None:
+    if not src or not os.path.exists(src):
         MessageBox.imposiable("copy is not found")
 
         return
@@ -221,11 +178,4 @@ def paste(project) -> None:
 def openDirectory(project) -> None:
     path = projectTreeGetFilePath(projectTreeGetPath(project.objects["tree_project"].selectedItems()[0]))
 
-    if SYSTEM == "Windows":
-        os.system(f"explorer \"{os.path.normpath(path)}\"")
-
-    elif SYSTEM == "Linux":
-        os.system(f"xdg-open \"{os.path.normpath(path)}\"")
-
-    else:
-        logging.error("system (Unknown) not supported this operation")
+    QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.abspath(path)))

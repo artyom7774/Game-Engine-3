@@ -1,17 +1,19 @@
 from PyQt5.QtWidgets import QApplication
 
-from src.main import Main
-
-from src.variables import *
-
 import faulthandler
 import asyncio
 import logging
 import ctypes
+import os
 import sys
+from pathlib import Path
 
 
 def main() -> None:
+    os.chdir(Path(__file__).resolve().parent)
+    from src.main import Main
+    from src.variables import DEVELOP, RELEASE, SAVE_APPDATA_DIR, SYSTEM, VERSION
+
     with open(f"{SAVE_APPDATA_DIR}/Game-Engine-3/logs/log.txt", "w", encoding="utf-8"):
         pass
 

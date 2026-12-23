@@ -1,9 +1,11 @@
 name: Compile
 
-on: push
+on:
+  push:
+  pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows:
@@ -37,72 +39,39 @@ jobs:
 
   build-linux:
     name: Linux
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 20
+    permissions:
+      contents: write
     env:
-      # Pinned portable Python: no GitHub API calls, same result on every run.
       PY_URL: https://github.com/astral-sh/python-build-standalone/releases/download/20241008/cpython-3.11.10+20241008-x86_64-unknown-linux-gnu-install_only.tar.gz
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Linux build and desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libgl1 libegl1 libdbus-1-3 \
+            libasound2 libfontconfig1 fonts-dejavu-core libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xinput0 libxcb-shape0 \
+            xauth xdotool xvfb
+
       - name: Download portable Python
         run: |
-          set -eux
-          curl -fL --retry 5 --retry-delay 3 --retry-all-errors -o python.tar.gz "$PY_URL"
+          curl -fL --retry 5 --retry-all-errors -o python.tar.gz "$PY_URL"
           mkdir -p python/linux
           tar -xzf python.tar.gz -C python/linux --strip-components=1
-          rm python.tar.gz
-          ./python/linux/bin/python3 --version
 
-      - name: Install requirements into portable Python
+      - name: Build Linux archive
+        run: bash scripts/package-linux.sh python/linux dist/Game-Engine-3-linux.tar.gz
+
+      - name: Smoke test editor, preview and export
         run: |
-          set -eux
-          ./python/linux/bin/python3 -m pip install --upgrade pip
-          ./python/linux/bin/python3 -m pip install --retries 5 -r requirements.txt
-          ./python/linux/bin/python3 -m pip list
-
-      - name: Create linux archive
-        run: |
-          set -eu
-          D=dist/Game-Engine-3
-          mkdir -p "$D"
-
-          # Must exist, otherwise the build fails with a clear message
-          for f in "Game Engine 3.py" requirements.txt engine libs src; do
-            if [ ! -e "$f" ]; then
-              echo "::error::Required path is missing: $f"
-              exit 1
-            fi
-            cp -r "$f" "$D/"
-          done
-
-          # Optional, a warning is printed if missing
-          for f in COMMANDS.txt counter.py icon.png LICENSE.txt README.md setup.py start.py start.spec TODO.txt descriptions; do
-            if [ -e "$f" ]; then
-              cp -r "$f" "$D/"
-            else
-              echo "::warning::Optional path is missing: $f"
-            fi
-          done
-
-          cp -r python/linux "$D/python"
-
-          cat > "$D/run.sh" <<'EOF'
-          #!/usr/bin/env bash
-          cd "$(dirname "$(readlink -f "$0")")"
-          exec ./python/bin/python3 "Game Engine 3.py" "$@"
-          EOF
-          chmod +x "$D/run.sh"
-
-          tar -C dist -czf dist/Game-Engine-3-linux.tar.gz Game-Engine-3
-          ls -lh dist/Game-Engine-3-linux.tar.gz
-
-      - name: Smoke test
-        run: |
-          set -eux
-          mkdir /tmp/t
-          tar -xzf dist/Game-Engine-3-linux.tar.gz -C /tmp/t
-          /tmp/t/Game-Engine-3/python/bin/python3 -c "import sys; print(sys.version)"
+          destination="$(mktemp -d)/Linux release"
+          mkdir -p "$destination"
+          tar -C "$destination" -xzf dist/Game-Engine-3-linux.tar.gz
+          cd "$destination/Game-Engine-3"
+          xvfb-run -a ./python/bin/python3 "$GITHUB_WORKSPACE/scripts/smoke-linux.py"
 
       - name: Artifact
         uses: actions/upload-artifact@v4
